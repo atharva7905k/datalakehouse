@@ -1,5 +1,7 @@
 .env
-catalog/
+catalog/*.db
+catalog/*.db-wal
+catalog/*.db-shm
 storage/
 *.db
 *.duckdb
