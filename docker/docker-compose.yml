@@ -1,0 +1,23 @@
+services:
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:d386393960d3126c034d6597b752bc33a02a2c237069788aabcf6d035c166b27
+    container_name: lakehouse_minio
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - lakehouse_net
+
+networks:
+  lakehouse_net:
+    driver: bridge
+
+volumes:
+  minio_data:
+    name: lakehouse_minio_data
