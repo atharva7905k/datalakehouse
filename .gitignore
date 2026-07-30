@@ -1,0 +1,9 @@
+.env
+catalog/
+storage/
+*.db
+*.duckdb
+*.parquet
+__pycache__/
+.pytest_cache/
+.vscode/
