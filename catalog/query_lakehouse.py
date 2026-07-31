@@ -63,46 +63,48 @@ def list_batches_from_catalog(metric_type: str | None = None) -> list[str]:
         conn.close()
 
 
-def query_metric_type(metric_type: str) -> None:
-    object_keys = list_batches_from_catalog(metric_type)
-    if not object_keys:
-        print(f"No batches found in catalog for metric_type={metric_type}")
+def query_metric_type(metric_type: str, data_layer: str = "bronze") -> None:
+    conn = sqlite3.connect(CATALOG_DB_PATH)
+    rows = conn.execute(
+        "SELECT minio_bucket, minio_object_key FROM telemetry_batches WHERE metric_type = ? AND data_layer = ?",
+        (metric_type, data_layer),
+    ).fetchall()
+    conn.close()
+
+    if not rows:
+        print(f"No batches found in catalog for metric_type={metric_type}, layer={data_layer}")
         return
 
     con = get_duckdb_connection()
-
-    # DuckDB's read_json_auto can take a LIST of S3 paths and treat
-    # them as one logical table -- this is exactly the "query many
-    # files as if it's one dataset" behavior that makes a lakehouse
-    # useful instead of just a pile of files.
-    s3_paths = [f"s3://{BRONZE_BUCKET}/{key}" for key in object_keys]
+    s3_paths = [f"s3://{bucket}/{key}" for bucket, key in rows]
     paths_sql_array = "[" + ", ".join(f"'{p}'" for p in s3_paths) + "]"
 
-    print(f"\nQuerying {len(s3_paths)} {metric_type} batch(es) via DuckDB...\n")
+    print(f"\nQuerying {len(s3_paths)} {metric_type} {data_layer} batch(es) via DuckDB...\n")
 
-    result = con.execute(f"""
-        SELECT
-            metric_type,
-            COUNT(*) AS total_records,
-            MIN(timestamp) AS earliest_ts,
-            MAX(timestamp) AS latest_ts
-        FROM (
-            SELECT r.*
-            FROM read_json_auto({paths_sql_array}, records=true) AS t,
+    if data_layer == "bronze":
+        result = con.execute(f"""
+            SELECT metric_type, COUNT(*) AS total_records,
+                   MIN(timestamp) AS earliest_ts, MAX(timestamp) AS latest_ts
+            FROM (
+                SELECT r.* FROM read_json_auto({paths_sql_array}, records=true) AS t,
+                     UNNEST(t.records) AS tbl(r)
+            )
+            GROUP BY metric_type
+        """).fetchall()
+    else:  # silver -- no metric_type column inside records, just show the aggregates
+        result = con.execute(f"""
+            SELECT r.* FROM read_json_auto({paths_sql_array}, records=true) AS t,
                  UNNEST(t.records) AS tbl(r)
-        )
-        GROUP BY metric_type
-    """)
-    # NOTE: read_json_auto on our batch structure returns one row per
-    # FILE (with a nested `records` array), not one row per reading.
-    # UNNEST expands that array so we can aggregate at the reading level.
+            ORDER BY r.minute
+        """).fetchall()
 
-    for row in result.fetchall():
+    for row in result:
         print(row)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        print("Usage: python catalog/query_lakehouse.py <cpu|memory|disk_io>")
+    if len(sys.argv) not in (2, 3):
+        print("Usage: python catalog/query_lakehouse.py <cpu|memory|disk_io> [bronze|silver]")
         sys.exit(1)
-    query_metric_type(sys.argv[1])
+    layer = sys.argv[2] if len(sys.argv) == 3 else "bronze"
+    query_metric_type(sys.argv[1], layer)
