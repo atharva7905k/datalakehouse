@@ -10,3 +10,5 @@ __pycache__/
 .pytest_cache/
 .vscode/
 iceberg/*.db
+Screenshot*.png
+check_batch.py
