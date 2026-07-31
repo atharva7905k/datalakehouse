@@ -43,21 +43,25 @@ def get_duckdb_connection() -> duckdb.DuckDBPyConnection:
     return con
 
 
-def list_batches_from_catalog(metric_type: str | None = None) -> list[str]:
+def list_batches_from_catalog(metric_type: str | None = None, data_layer: str = "bronze") -> list[str]:
     """
     Source of truth for WHICH objects exist -- always ask SQLite first,
-    never guess or glob against MinIO directly. This is the whole
-    point of having a catalog.
+    never guess or glob against MinIO directly. Filters by data_layer
+    to avoid mixing bronze/silver/gold object keys, which live in
+    different buckets.
     """
     conn = sqlite3.connect(CATALOG_DB_PATH)
     try:
         if metric_type:
             rows = conn.execute(
-                "SELECT minio_object_key FROM telemetry_batches WHERE metric_type = ?",
-                (metric_type,),
+                "SELECT minio_object_key FROM telemetry_batches WHERE metric_type = ? AND data_layer = ?",
+                (metric_type, data_layer),
             ).fetchall()
         else:
-            rows = conn.execute("SELECT minio_object_key FROM telemetry_batches").fetchall()
+            rows = conn.execute(
+                "SELECT minio_object_key FROM telemetry_batches WHERE data_layer = ?",
+                (data_layer,),
+            ).fetchall()
         return [r[0] for r in rows]
     finally:
         conn.close()
