@@ -1,1 +1,2 @@
 psycopg[binary]==3.3.10
+kafka-python==3.0.13

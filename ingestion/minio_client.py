@@ -10,13 +10,15 @@ import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).parent.parent))
-from configs.settings import (
-    MINIO_ENDPOINT_URL, MINIO_ACCESS_KEY, MINIO_SECRET_KEY,
-    BRONZE_BUCKET, SILVER_BUCKET, GOLD_BUCKET,
-)
+from configs.storage import MINIO_ENDPOINT_URL, BRONZE_BUCKET, SILVER_BUCKET, GOLD_BUCKET
 
 
 def get_s3_client():
+    from configs.settings import MINIO_ACCESS_KEY, MINIO_SECRET_KEY
+    return s3_client(MINIO_ACCESS_KEY, MINIO_SECRET_KEY)
+
+
+def s3_client(access_key, secret_key, endpoint=MINIO_ENDPOINT_URL):
     """
     Returns a boto3 S3 client pointed at local MinIO instead of AWS.
     signature_version 's3v4' matches what MinIO expects; addressing_style
@@ -26,9 +28,9 @@ def get_s3_client():
     """
     return boto3.client(
         "s3",
-        endpoint_url=MINIO_ENDPOINT_URL,
-        aws_access_key_id=MINIO_ACCESS_KEY,
-        aws_secret_access_key=MINIO_SECRET_KEY,
+        endpoint_url=endpoint,
+        aws_access_key_id=access_key,
+        aws_secret_access_key=secret_key,
         config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
         region_name="us-east-1",  # MinIO ignores region, but boto3 requires a value
     )
