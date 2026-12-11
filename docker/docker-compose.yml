@@ -37,6 +37,67 @@ services:
       timeout: 3s
       retries: 20
 
+  kafka:
+    profiles: ["construction"]
+    image: apache/kafka:4.1.0@sha256:bff074a5d0051dbc0bbbcd25b045bb1fe84833ec0d3c7c965d1797dd289ec88f
+    restart: unless-stopped
+    stop_grace_period: 45s
+    networks: [lakehouse_net]
+    ports:
+      - "127.0.0.1:9092:9092"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    environment:
+      # Stable, public KRaft cluster identifier associated with kafka_data.
+      CLUSTER_ID: ScYUEPnqQp6lWwf0UQM-BA
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_LISTENERS: INTERNAL://:29092,HOST://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,HOST://127.0.0.1:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_NUM_PARTITIONS: 1
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_NUM_PARTITIONS: 1
+      KAFKA_LOG_CLEANUP_POLICY: delete
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_RETENTION_BYTES: 268435456
+      KAFKA_LOG_SEGMENT_BYTES: 33554432
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'true > /dev/tcp/localhost/29092'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  connect:
+    profiles: ["construction"]
+    image: quay.io/debezium/connect:3.3.2.Final@sha256:42cace7bffc3c5c36aefb31ad56ace025a8373a6f701dd5224d04c9a8943f2b5
+    restart: unless-stopped
+    stop_grace_period: 45s
+    networks: [lakehouse_net]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    entrypoint: ["/kafka/bin/connect-distributed.sh", "/opt/construction/worker.properties"]
+    volumes:
+      - ../cdc/connect/worker.properties:/opt/construction/worker.properties:ro
+    secrets: [construction_cdc]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "4", "http://localhost:8083/connectors"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+
 secrets:
   pg_admin:
     file: ../.local-postgres/pg_admin
@@ -50,6 +111,8 @@ networks:
     driver: bridge
 
 volumes:
+  kafka_data:
+    name: lakehouse_construction_kafka_data
   postgres_data:
     name: lakehouse_construction_postgres_data
   minio_data:
