@@ -14,10 +14,43 @@ services:
     networks:
       - lakehouse_net
 
+  postgres:
+    profiles: ["construction"]
+    image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: construction
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin
+      POSTGRES_INITDB_ARGS: "--auth-local=peer --auth-host=scram-sha-256"
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=4", "-c", "max_wal_senders=4", "-c", "max_slot_wal_keep_size=1GB"]
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks:
+      - lakehouse_net
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../postgres:/opt/construction:ro
+    secrets: [pg_admin, construction_writer, construction_cdc]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-d", "construction", "-U", "postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+secrets:
+  pg_admin:
+    file: ../.local-postgres/pg_admin
+  construction_writer:
+    file: ../.local-postgres/construction_writer
+  construction_cdc:
+    file: ../.local-postgres/construction_cdc
+
 networks:
   lakehouse_net:
     driver: bridge
 
 volumes:
+  postgres_data:
+    name: lakehouse_construction_postgres_data
   minio_data:
     name: lakehouse_minio_data
