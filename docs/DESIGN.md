@@ -132,3 +132,42 @@ Run `python -B tests/construction/stage3.py` against the quiescent seed while th
 **Initial acceptance run.** The snapshot contained 4 projects, 15 floors and 5 rate cards. Test floor 24 was created and cancelled while planned. Its attempted start used wall-clock time slightly later than the transaction timestamp permitted by the existing constraint, so the update was rejected. The corrected test used the transaction timestamp. Floor 26 was created at 123.45 sq ft, moved to under construction, and cancelled during connector downtime. Its create, update, delete and tombstone occupy offsets 18–21 of floor partition 0. The three seed tables matched their original fingerprints afterward. IDs 25 and 27 were allocated by rolled-back inserts. None of these four test IDs remains in PostgreSQL.
 
 **Independent manual verification.** Project 1 briefly held floor ID 28, floor number 999, with an area of 1,234.56 sq ft. Its create, delete and tombstone were recorded on `buildco.construction.floors`, partition 0, at offsets 22, 23 and 24 respectively. The cancellation returned PostgreSQL to the original 15 floors.
+
+## Stage 4 operation
+
+From the repository root in PowerShell, use the project virtual environment. The simulator connects to PostgreSQL on loopback as `construction_writer`, reading that role's existing ignored secret file. Psycopg is its only direct dependency. Each action is one parameterized SQL statement in its own transaction. Debezium captures the commits.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r construction/requirements.txt
+.\.venv\Scripts\python.exe construction/simulate.py run --run-id demo-west --seed 11 --events 9 --interval 1 --start-at 2025-01-01T00:00:00Z --preview
+```
+
+Remove `--preview` to commit the displayed activity. A nine-action cycle creates a project and rate card, adds two floors, advances the first through start, completion and sale, adds a later city rate, and cancels the other floor. Further cycles rotate through the three cities in seeded order. The event limit can stop a cycle partway. PostgreSQL generates IDs, selects the booking rate and computes the immutable amount.
+
+The same label, seed, event count and explicit first business timestamp reproduce the same **plan**. Generated primary keys depend on database state. When omitted, the start time is calculated relative to the current UTC time so every milestone is already in the past. Business dates advance independently of the real-time delay between commits. Use a fresh label and distinct city/rate effective instants for each new execution. Rate cards apply city-wide, including to estimates for other projects during their effective period.
+
+Ctrl+C asks the simulator to finish any statement in flight and exit before the next write. Each receipt contains the committed row, including its ID; the final line reports the committed count. A connection loss at commit can leave the result unknown. Inspect the named project and its rows before retrying. A duplicate run label is rejected before further writes.
+
+For one explicit transaction, invoke `project --city CITY --name NAME`, `rate --city CITY --price INR_PER_SQFT`, `floor --project-id ID --number N --area SQFT`, or one of `start`, `complete`, `sell`, `cancel` with `--floor-id ID`. All commands except cancellation accept a timezone-aware `--at` business timestamp. Ineligible transitions and cancellations report a failure.
+
+Run `tests/construction/stage4.py --run-id LABEL --start-at TIMESTAMP` using the same virtual environment on a quiescent source with the connector running. The test leaves its two projects, two sold floors and four rate cards available for inspection. It reconciles every receipt against the database and the three Kafka streams, including delete tombstones. Pick an unused historical window for the two test cycles, which begin 70 days apart.
+
+### Stage 4 acceptance history
+
+The acceptance run used label `acceptance-s4` and a first business timestamp of 2025-06-01 00:00 UTC. Dates below are UTC in 2025. Each column records nine committed statements. All original seed rows retained their values.
+
+| Operation | Bengaluru · project 7 | Mumbai · project 8 |
+|---|---|---|
+| Project created | Jun 1, `Sim acceptance-s4-a 1` | Aug 10, `Sim acceptance-s4-b 1` |
+| City rate added | Jun 3, card 21, ₹10,275/sq ft | Aug 11, card 23, ₹4,800/sq ft |
+| Floor 1 planned | Jun 8, ID 29, 1,981.27 sq ft | Aug 14, ID 31, 2,257.17 sq ft |
+| Construction started | Jun 12, ID 29 | Aug 15, ID 31 |
+| Floor 2 planned | Jun 17, ID 30, 2,189.79 sq ft | Aug 17, ID 32, 1,822.13 sq ft |
+| Construction completed | Jun 19, ID 29 | Aug 20, ID 31 |
+| Sale booked | Jun 20, ID 29, card 21, ₹20,357,549.25 | Aug 21, ID 31, card 23, ₹10,834,416.00 |
+| Later city rate added | Jun 24, card 22, ₹10,375/sq ft | Aug 24, card 24, ₹4,875/sq ft |
+| Planned floor cancelled | ID 30 deleted | ID 32 deleted |
+
+PostgreSQL ended with 6 projects, 17 floors and 9 rate cards. Both booked amounts retained their original rates. On partition 0, project offsets 4–5, rate offsets 5–8 and floor offsets 25–38 reconciled to the 18 commits and two cancellation tombstones. The Bengaluru run reached its nine-event bound. The Mumbai run received SIGINT after commit nine of a planned eighteen. The simulator exited with zero active simulator database sessions.
+
+**Independent manual verification.** Project 1 briefly held floor 33, number 999, at 1,500.50 sq ft. Its create, delete and tombstone occupy floor partition 0 offsets 39, 40 and 41. Following cancellation the source held 6 projects, 17 floors, 9 rate cards and 8 sold floors with INR 71,187,965.25 in booked sales. Exclusive Kafka ends were 42 for floors, 6 for projects and 9 for rate cards.
