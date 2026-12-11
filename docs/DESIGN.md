@@ -114,3 +114,21 @@ From the repository root, start the broker and distributed worker with `docker c
 The single broker/controller stores KRaft metadata, data topics and the worker's three compacted state topics on `lakehouse_construction_kafka_data`. Keep its cluster ID with the volume. Ordinary data topics use one partition, a seven-day retention period and a 256 MiB per-partition limit with 32 MiB segments. Both JVMs have a 512 MiB maximum heap. The worker mounts only the existing CDC secret and its directory config provider is restricted to `/run/secrets`. The trusted local Kafka listeners use plaintext. No connector or replication slot is needed to start the worker.
 
 Run `python -B tests/construction/stage2.py --restart` while the worker is empty. This creates or reuses `stage2-smoke`, writes one synthetic record, gracefully stops the worker, restarts the broker, and checks the record, cluster ID, topic IDs, host metadata and worker readiness. The smoke topic follows normal retention. For internal REST inspection use `docker compose -f docker/docker-compose.yml exec -T connect curl -fsS http://connect:8083/connectors`.
+
+## Stage 3 operation
+
+Run `.\scripts\register_connector.ps1` from the repository root. The owner checks the publication and sets full replica identity on its three tables in one transaction. This records the previous row for updates and deletes and adds WAL proportional to those rows. The connector authenticates as `construction_cdc` through the worker's mounted secret provider. The script submits only the provider reference and suppresses the configuration response.
+
+Keep the connector name `construction-postgres`, slot `construction_cdc_v1`, publication `construction_pub`, and topic prefix `buildco` stable. Initial registration snapshots the seed. Subsequent starts use the retained `pgoutput` slot and Connect offsets. Each table emits one schema-bearing JSON key/value stream, with decimal fields encoded as exact strings. The complete business topic allowlist is:
+
+- `buildco.construction.projects` keyed by `project_id`
+- `buildco.construction.floors` keyed by `floor_id`
+- `buildco.construction.rate_cards` keyed by `rate_id`
+
+All three have one partition. Stage 2 test topics, including `stage2-smoke` and `manual-stage2-test`, are outside this allowlist. A floor cancellation produces a delete envelope followed by a Kafka null value with the same key.
+
+Run `python -B tests/construction/stage3.py` against the quiescent seed while the snapshot is retained. It compares snapshot keys and values with PostgreSQL, creates and advances a disposable floor, rolls back separate test writes, and cancels the floor while capture is stopped. It resumes the task and checks the checkpoint, complete event sequence, unchanged seed fingerprints and active slot. The committed fixture history remains in Kafka and identity sequences advance. Monitor `pg_replication_slots` for activity, `wal_status`, `confirmed_flush_lsn`, retained bytes from `restart_lsn` and `safe_wal_size` under the 1 GiB slot budget.
+
+**Initial acceptance run.** The snapshot contained 4 projects, 15 floors and 5 rate cards. Test floor 24 was created and cancelled while planned. Its attempted start used wall-clock time slightly later than the transaction timestamp permitted by the existing constraint, so the update was rejected. The corrected test used the transaction timestamp. Floor 26 was created at 123.45 sq ft, moved to under construction, and cancelled during connector downtime. Its create, update, delete and tombstone occupy offsets 18–21 of floor partition 0. The three seed tables matched their original fingerprints afterward. IDs 25 and 27 were allocated by rolled-back inserts. None of these four test IDs remains in PostgreSQL.
+
+**Independent manual verification.** Project 1 briefly held floor ID 28, floor number 999, with an area of 1,234.56 sq ft. Its create, delete and tombstone were recorded on `buildco.construction.floors`, partition 0, at offsets 22, 23 and 24 respectively. The cancellation returned PostgreSQL to the original 15 floors.

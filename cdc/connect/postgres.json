@@ -1,0 +1,23 @@
+{
+  "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+  "tasks.max": "1",
+  "database.hostname": "postgres",
+  "database.port": "5432",
+  "database.dbname": "construction",
+  "database.user": "construction_cdc",
+  "database.password": "${secrets:/run/secrets:construction_cdc}",
+  "plugin.name": "pgoutput",
+  "slot.name": "construction_cdc_v1",
+  "slot.drop.on.stop": "false",
+  "publication.name": "construction_pub",
+  "publication.autocreate.mode": "disabled",
+  "topic.prefix": "buildco",
+  "schema.include.list": "construction",
+  "table.include.list": "construction\\.projects,construction\\.floors,construction\\.rate_cards",
+  "snapshot.mode": "initial",
+  "tombstones.on.delete": "true",
+  "decimal.handling.mode": "string",
+  "topic.creation.default.partitions": "1",
+  "topic.creation.default.replication.factor": "1",
+  "topic.creation.default.cleanup.policy": "delete"
+}
