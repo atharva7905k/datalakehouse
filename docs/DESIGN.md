@@ -267,3 +267,9 @@ Run `.\.venv\Scripts\python.exe -B tests/construction/stage8.py` for automated a
 Switching from the full portfolio to Pune updated the floor KPI from 17 to 5, but the lifecycle chart still showed 3 planned, 3 under construction, 3 completed-unsold and 8 sold. The server sent the correct Pune counts. Both Arrow payloads had the same dimensions, column names and byte length (1,128 bytes), so Streamlit 1.59.1 reused the previous Vega chart without redrawing its marks. The lifecycle, monthly sales and monthly growth chart specifications now carry the pinned snapshot ID and sorted selected project IDs. Changing either causes the browser to redraw the chart.
 
 The same-session regression failed before the fix and passed afterward. It checks that lifecycle counts sum to the displayed floor KPI and that monthly chart values match the selection. Independent browser verification confirmed Bengaluru (1 planned, 1 under construction, 1 completed-unsold, 3 sold), Pune (1, 1, 1, 2), filtered revenue and monthly sales. Demo Gardens alone showed zero floors in all four states and unavailable progress and conversion.
+
+## Stage 9 · Integrated validation
+
+Nine simulator commits extended the approved cut by ten CDC records, including a cancellation tombstone. The previous two Silver runs and Gold snapshots remain queryable. When a new snapshot adds projects, an explicit dashboard refresh expands a previously complete project selection to include the additions. An explicit subset or empty selection retains its meaning. The integration test exercises all three cases with the two actual adjacent snapshots.
+
+The [construction runbook](CONSTRUCTION_RUNBOOK.md) records the scenario, expected deltas, durable identities, verification commands and operating procedure.

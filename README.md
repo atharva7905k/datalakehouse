@@ -1,5 +1,7 @@
 # Telemetry Lakehouse
 
+The construction pipeline shares this lakehouse with telemetry and media. PostgreSQL changes flow continuously through Debezium to Kafka. An operator advances Bronze, Silver and Iceberg Gold, then refreshes the Streamlit dashboard. For startup commands, a live demonstration and verified results, see the [construction runbook](docs/CONSTRUCTION_RUNBOOK.md).
+
 > A secure, local-first telemetry lakehouse built with Docker, MinIO, DuckDB, SQLite, Apache Iceberg, and FastAPI.
 >
 > Runs entirely on localhost. No cloud services. No external databases. No internet dependency.

@@ -54,6 +54,7 @@ def main():
     st.title("Construction intelligence")
     st.sidebar.header("Portfolio filters")
     refresh = st.sidebar.button("Refresh snapshot", icon=":material/refresh:", width="stretch")
+    previous_view = st.session_state.get("view") if refresh else None
     if "view" not in st.session_state or refresh:
         try:
             st.session_state.view = load_view()
@@ -86,8 +87,15 @@ def main():
         project_city, name = projects[pid]
         return f"{name} · {project_city}" if city == "All cities" else name
 
-    selected = st.sidebar.multiselect("Projects", options, default=options, format_func=project_label,
-                                      key=f"projects-{city}", placeholder="Choose projects")
+    default_projects = options
+    if previous_view and previous_view.snapshot_id != view.snapshot_id:
+        old_ids = {r["project_id"] for r in previous_view.rows if r["metric"] == "projects"
+                   and r["grain"] == "project" and (city == "All cities" or r["city"] == city)}
+        old_selection = set(st.session_state.get(f"projects-{city}-{previous_view.snapshot_id}", old_ids))
+        if old_selection != old_ids:
+            default_projects = [pid for pid in options if pid in old_selection]
+    selected = st.sidebar.multiselect("Projects", options, default=default_projects, format_func=project_label,
+                                      key=f"projects-{city}-{view.snapshot_id}", placeholder="Choose projects")
     st.sidebar.caption(f"{len(selected)} of {len(options)} projects selected")
     if not selected and projects:
         st.info("Choose one or more projects to see portfolio metrics.")

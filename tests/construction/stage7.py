@@ -29,14 +29,14 @@ def rounded(n, d):
         return (Decimal(n) / d).quantize(Decimal(".000001"), rounding=ROUND_HALF_UP)
 
 
-def reconcile(rows, at):
+def reconcile(rows, at, *, counts=(6, 17, 9), sold_count=8, booked_total=Decimal("71187965.25")):
     with closing(g.silver.source()) as pg:
         source = {t: [dict(zip(cols, row)) for row in pg.execute(f"SELECT {','.join(cols)} FROM construction.{t}")]
                   for t, cols in FIELDS.items()}
     projects, floors, cards = (source[t] for t in ("projects", "floors", "rate_cards"))
-    assert (len(projects), len(floors), len(cards)) == (6, 17, 9)
-    assert Counter(f["status"] for f in floors) == {"planned":3, "under_construction":3, "completed":3, "sold":8}
-    assert sum(f["booked_inr"] for f in floors if f["sold_at"]) == Decimal("71187965.25")
+    assert (len(projects), len(floors), len(cards)) == counts
+    assert Counter(f["status"] for f in floors) == {"planned":3, "under_construction":3, "completed":3, "sold":sold_count}
+    assert sum(f["booked_inr"] for f in floors if f["sold_at"]) == booked_total
     by_id = {p["project_id"]: p for p in projects}
     def estimate(f, t):
         candidates = [c for c in cards if c["city"] == by_id[f["project_id"]]["city"] and c["effective_from"] <= t]
