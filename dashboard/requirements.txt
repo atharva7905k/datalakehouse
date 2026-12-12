@@ -1,0 +1,23 @@
+# Windows / Python 3.14 dashboard additions. Keep the root lakehouse pins as constraints.
+-c ../requirements.txt
+altair==6.4.0
+blinker==1.9.0
+gitdb==4.0.12
+GitPython==3.2.1
+itsdangerous==2.2.0
+Jinja2==3.1.6
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+MarkupSafe==3.0.4
+narwhals==2.31.0
+packaging==26.4
+pillow==12.3.0
+protobuf==7.37.0
+pydeck==0.9.4
+python-multipart==0.0.34
+referencing==0.37.0
+rpds-py==2026.9.1
+smmap==5.0.3
+streamlit==1.59.1
+toml==0.10.2
+watchdog==6.0.0

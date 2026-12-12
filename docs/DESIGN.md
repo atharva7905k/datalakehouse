@@ -241,3 +241,29 @@ Demo Gardens has zero floors, zero sales and unavailable progress and conversion
 | 4 | Bengaluru | 5 | 3 | 2 | 12,586,000.00 | 18,972,000.00 | 32,370,000.00 | 10,686,250.00 |
 | 7 | Bengaluru | 1 | 1 | 1 | 20,357,549.25 | 20,357,549.25 | 0.00 | 0.00 |
 | 8 | Mumbai | 1 | 1 | 1 | 10,834,416.00 | 10,834,416.00 | 0.00 | 0.00 |
+
+## Stage 8 · Construction intelligence dashboard
+
+Run from the repository root in Windows PowerShell with the existing lakehouse virtual environment.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r dashboard/requirements.txt
+.\.venv\Scripts\python.exe -B scripts/provision_dashboard.py
+.\.venv\Scripts\python.exe -B -m streamlit run dashboard/app.py
+```
+
+Open [the local dashboard](http://127.0.0.1:8501). The project Streamlit configuration binds the server to loopback, disables usage telemetry and disables automatic file watching. The Windows/Python 3.14 dashboard requirements pin Streamlit 1.59.1 and its additional dependencies against the existing lakehouse versions.
+
+Each browser session loads the current Iceberg snapshot ID and explicitly scans that ID. The reporting cut, Silver run ID and snapshot ID are shown in the view. Filters operate on the same in-memory rows. **Refresh snapshot** reads the latest Gold publication and replaces the session view only after loading and checking it. A failed refresh keeps the previous view visible with a warning. An older reporting date is labelled in the sidebar. Pipeline publication remains a separate manual operation.
+
+The dashboard identity has only `s3:GetObject` on the construction Gold table prefix. The publisher and provisioning credentials stay outside the dashboard runtime. The shared Iceberg SQLite catalog opens in read-only mode with initialization disabled.
+
+Choose a city, then one or more projects. The default includes all projects. All monetary KPIs use INR with Indian digit grouping. The sales chart shows lakh INR and the monthly table gives exact rupees and paise. Progress, conversion, durations and growth recompute from disjoint project components; the table displays the published IST month and marks the open month as month-to-date. A missing eligible valuation displays as unavailable with a coverage count. Clearing all projects shows a selection prompt. A selected zero-floor project still counts as one project.
+
+Run `.\.venv\Scripts\python.exe -B tests/construction/stage8.py` for automated acceptance against the approved two-snapshot baseline. The tests exercise the rendered metrics, chart data, filters, snapshot replacement, failed reads and scoped storage permissions. Independent visual and interactive acceptance uses the loopback URL above.
+
+### Filtered chart redraw regression
+
+Switching from the full portfolio to Pune updated the floor KPI from 17 to 5, but the lifecycle chart still showed 3 planned, 3 under construction, 3 completed-unsold and 8 sold. The server sent the correct Pune counts. Both Arrow payloads had the same dimensions, column names and byte length (1,128 bytes), so Streamlit 1.59.1 reused the previous Vega chart without redrawing its marks. The lifecycle, monthly sales and monthly growth chart specifications now carry the pinned snapshot ID and sorted selected project IDs. Changing either causes the browser to redraw the chart.
+
+The same-session regression failed before the fix and passed afterward. It checks that lifecycle counts sum to the displayed floor KPI and that monthly chart values match the selection. Independent browser verification confirmed Bengaluru (1 planned, 1 under construction, 1 completed-unsold, 3 sold), Pune (1, 1, 1, 2), filtered revenue and monthly sales. Demo Gardens alone showed zero floors in all four states and unavailable progress and conversion.

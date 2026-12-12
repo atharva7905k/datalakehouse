@@ -1,0 +1,24 @@
+[server]
+address = "127.0.0.1"
+port = 8501
+headless = true
+fileWatcherType = "none"
+
+[browser]
+serverAddress = "127.0.0.1"
+gatherUsageStats = false
+
+[client]
+showErrorDetails = "none"
+toolbarMode = "minimal"
+
+[theme]
+base = "light"
+primaryColor = "#176B65"
+backgroundColor = "#F9FAF7"
+secondaryBackgroundColor = "#EAF0ED"
+textColor = "#162D37"
+
+[theme.sidebar]
+backgroundColor = "#EAF0ED"
+secondaryBackgroundColor = "#FFFFFF"
