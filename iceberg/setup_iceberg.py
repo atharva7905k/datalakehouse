@@ -12,7 +12,7 @@ import pyarrow as pa
 from pyiceberg.catalog.sql import SqlCatalog
 
 sys.path.append(str(Path(__file__).parent.parent))
-from configs.settings import MINIO_ENDPOINT_URL, MINIO_ACCESS_KEY, MINIO_SECRET_KEY, GOLD_BUCKET
+from configs.storage import MINIO_ENDPOINT_URL, GOLD_BUCKET
 from ingestion.minio_client import get_s3_client
 
 ICEBERG_CATALOG_DB = Path(__file__).parent / "iceberg_catalog.db"
@@ -20,15 +20,21 @@ WAREHOUSE_PATH = f"s3://{GOLD_BUCKET}/iceberg_warehouse"
 
 
 def get_catalog() -> SqlCatalog:
+    from configs.settings import MINIO_ACCESS_KEY, MINIO_SECRET_KEY
+    return open_catalog(MINIO_ACCESS_KEY, MINIO_SECRET_KEY)
+
+
+def open_catalog(access_key, secret_key, **io_properties) -> SqlCatalog:
     return SqlCatalog(
         "lakehouse",
         **{
             "uri": f"sqlite:///{ICEBERG_CATALOG_DB}",
             "warehouse": WAREHOUSE_PATH,
             "s3.endpoint": MINIO_ENDPOINT_URL,
-            "s3.access-key-id": MINIO_ACCESS_KEY,
-            "s3.secret-access-key": MINIO_SECRET_KEY,
+            "s3.access-key-id": access_key,
+            "s3.secret-access-key": secret_key,
             "s3.path-style-access": "true",
+            **io_properties,
         },
     )
 

@@ -209,7 +209,7 @@ def publish(db, manifest):
         db.execute("BEGIN IMMEDIATE")
         db.execute("""CREATE TABLE IF NOT EXISTS cdc_runs(
             run_id TEXT PRIMARY KEY, reporting_at TEXT NOT NULL, manifest_json TEXT NOT NULL)""")
-        db.execute("INSERT INTO cdc_runs VALUES(?,?,?) ON CONFLICT(run_id) DO NOTHING",
+        db.execute("INSERT INTO cdc_runs(run_id,reporting_at,manifest_json) VALUES(?,?,?) ON CONFLICT(run_id) DO NOTHING",
                    (manifest["run_id"], manifest["reporting_at"], encoded))
         require(db.execute("SELECT manifest_json FROM cdc_runs WHERE run_id=?",(manifest["run_id"],)
                            ).fetchone() == (encoded,), "Published manifest conflict")

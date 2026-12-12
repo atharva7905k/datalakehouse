@@ -204,3 +204,40 @@ Timestamps use microsecond precision and UTC. The envelope metadata preserves or
 Each run writes six deterministically ordered, Zstandard-compressed Parquet files below `construction/runs/<run_id>/`. The run ID hashes the cut, input inventory digest, transform version and reporting instant. Supply the prior manifest's `--report-at` to reproduce it. Each file is read back, compared with its DuckDB relation, conditionally created in MinIO and byte-verified. SQLite publishes the manifest in one transaction in `cdc_runs` only after all six outputs and final cut checks pass. Read the latest manifest with `SELECT manifest_json FROM cdc_runs ORDER BY reporting_at DESC, run_id DESC LIMIT 1`. Unpublished files are invisible to this query and reusable on retry. File digests, sizes, counts, buckets, keys and source ranges are in the manifest.
 
 After the first successful build, run `.\.venv\Scripts\python.exe -B tests/construction/stage6.py` against the paused Stage 5 baseline. Acceptance retained two published reporting instants over the same source cut to exercise failed publication and recovery. Each contains 6 current projects, 17 floors, 9 cards and 57 history rows, taking 30,062 bytes across six files. Floor status counts are 3 planned, 3 under construction, 3 completed and 8 sold. Booked sales total INR 71,187,965.25. Cancelled floor IDs 24, 26, 28, 30, 32 and 33 appear only in history.
+
+## Stage 7 · Gold business analytics
+
+Run `.\.venv\Scripts\python.exe -B scripts/provision_gold.py` once. The publisher can read construction Silver runs, read/write construction Gold table objects, and list the table's metadata prefix for PyArrow existence checks. Run `.\.venv\Scripts\python.exe -B -m construction.gold` for the latest published Silver manifest, or pass `--run-id` for a specific manifest. The build verifies the six exact object keys, sizes, SHA-256 hashes, typed schemas, row counts and history offset ranges.
+
+The Iceberg table `construction_gold.metrics` lives at `s3://lakehouse-gold/construction/metrics`. A row is keyed by metric, grain, city, project ID and IST calendar month. Grain is `overall`, `city` or `project`. Calendar months run from the earliest project creation through the Silver reporting month, inclusive. The reporting month has `is_closed=false` and its sales are month-to-date. With no projects, the table contains only overall metrics and the reporting month.
+
+| Fields | Iceberg type and interpretation |
+|---|---|
+| `metric`, `grain`, `city`, `project_name`, `unit`, `silver_run_id` | String |
+| `project_id`, `eligible_count`, `missing_count` | Long |
+| `month`, `is_closed`, `reporting_at` | Date, boolean, UTC timestamp with zone (microseconds) |
+| `value`, `numerator`, `denominator` | Decimal(38,6). INR inputs are rounded per floor to paise. Percentages and days are rounded only for the published value. |
+
+For filters, sum components from disjoint groups at the same grain and reporting period. Counts and monetary amounts use `numerator` for the known total. Suppress a monetary result if the summed missing count is positive. Progress and conversion use 100 times summed numerator divided by summed denominator. The `completed` count is the completed-unsold inventory count. Duration numerators are elapsed **seconds** and denominators are valid floor counts. Divide summed seconds by summed valid count and by 86,400. For monthly growth the components are current and previous booked INR. Apply the growth formula after filtering, only for a closed month with a positive previous total and complete coverage. A null previous amount marks the first month.
+
+A short application-catalog write transaction serializes publishers. PyIceberg stages a full replacement of the live data files, reads back the staged snapshot and publishes one Iceberg catalog pointer. The snapshot summary stores the Silver run ID, manifest digest, reporting instant and Gold transform version. SQLite links the snapshot ID to the published Silver manifest in `cdc_runs.gold_snapshot_id`. A retry checks snapshot metadata and rows and repairs a missing link. Uncommitted files from an interruption are outside the reader's snapshot.
+
+Run `.\.venv\Scripts\python.exe -B tests/construction/stage7.py` for the approved 57-event baseline. The optional `--publication-drill` exercises the transition between the two Stage 6 manifests before the newer one has a Gold snapshot. Acceptance compared 860 rows across 10 reporting groups and 36 IST months against an independent PostgreSQL calculation. The two snapshot IDs in publication order were `7590026436981940168` and `2761326161700259977`.
+
+| City | Projects | Floors | Finished | Sold | Booked INR | Historical completion INR | Unsold pipeline INR | Completed-unsold INR |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Bengaluru | 2 | 6 | 4 | 3 | 32,943,549.25 | 39,329,549.25 | 32,370,000.00 | 10,686,250.00 |
+| Mumbai | 2 | 6 | 4 | 3 | 27,584,416.00 | 35,314,416.00 | 15,210,000.00 | 5,021,250.00 |
+| Pune | 2 | 5 | 3 | 2 | 10,660,000.00 | 15,300,000.00 | 17,160,000.00 | 5,665,000.00 |
+| Overall | 6 | 17 | 11 | 8 | 71,187,965.25 | 89,943,965.25 | 64,740,000.00 | 21,372,500.00 |
+
+Demo Gardens has zero floors, zero sales and unavailable progress and conversion. June and July 2024 booked INR 19,392,000 and 20,604,000 respectively, with July growth of 6.25%. June and August 2025 booked INR 20,357,549.25 and 10,834,416 respectively. Other months had zero sales. Growth was −100% in August 2024, July 2025 and September 2025. Construction averaged 74.727273 elapsed days across 11 finished floors, and completion-to-sale averaged 45.625000 days across eight bookings.
+
+| Project ID | City | Floors | Finished | Sold | Booked INR | Historical completion INR | Unsold pipeline INR | Completed-unsold INR |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | Pune | 5 | 3 | 2 | 10,660,000.00 | 15,300,000.00 | 17,160,000.00 | 5,665,000.00 |
+| 2 | Pune | 0 | 0 | 0 | 0.00 | 0.00 | 0.00 | 0.00 |
+| 3 | Mumbai | 5 | 3 | 2 | 16,750,000.00 | 24,480,000.00 | 15,210,000.00 | 5,021,250.00 |
+| 4 | Bengaluru | 5 | 3 | 2 | 12,586,000.00 | 18,972,000.00 | 32,370,000.00 | 10,686,250.00 |
+| 7 | Bengaluru | 1 | 1 | 1 | 20,357,549.25 | 20,357,549.25 | 0.00 | 0.00 |
+| 8 | Mumbai | 1 | 1 | 1 | 10,834,416.00 | 10,834,416.00 | 0.00 | 0.00 |
